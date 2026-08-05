@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Task, TaskStatus } from '../types';
-import { TaskCreateForm } from '../components/tasks/TaskCreateForm';
+import { TaskFormModal } from '../components/tasks/TaskFormModal';
 import { TaskFilter, FilterOption } from '../components/tasks/TaskFilter';
-import { TaskList } from '../components/tasks/TaskList';
+import { TaskGrid } from '../components/tasks/TaskGrid';
+import { TaskHeader } from '../components/tasks/TaskHeader';
 
 interface TaskBoardPageProps {
   tasks: Task[];
@@ -22,37 +23,45 @@ export const TaskBoardPage: React.FC<TaskBoardPageProps> = ({
   onDeleteTask
 }) => {
   const [filter, setFilter] = useState<FilterOption>('All');
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const filteredTasks = tasks.filter(task => 
     filter === 'All' ? true : task.status === filter
   );
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8">
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
-        <h2 className="text-lg font-semibold text-slate-800 mb-4">Create New Task</h2>
-        <TaskCreateForm onSubmit={onAddTask} />
-      </div>
+    <div className="max-w-6xl mx-auto space-y-6">
+      <TaskHeader onAddTask={() => setIsModalOpen(true)} />
+
+      {error && (
+        <div className="p-4 bg-red-50 text-red-700 rounded-md border border-red-200 text-sm flex items-center justify-between">
+          <span>Failed to load tasks. Please refresh the page.</span>
+          <button onClick={() => window.location.reload()} className="text-red-700 font-medium hover:underline text-xs">
+            Refresh
+          </button>
+        </div>
+      )}
 
       <div className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h2 className="text-xl font-bold text-slate-900">Your Tasks</h2>
+        <div className="flex justify-start">
           <TaskFilter currentFilter={filter} onFilterChange={setFilter} />
         </div>
 
-        {error && (
-          <div className="p-4 bg-red-50 text-red-700 rounded-md border border-red-200 text-sm">
-            {error}
-          </div>
-        )}
-
-        <TaskList 
+        <TaskGrid 
           tasks={filteredTasks} 
           isLoading={isLoading} 
           onUpdateStatus={onUpdateTaskStatus}
           onDelete={onDeleteTask}
+          hasAnyTasks={tasks.length > 0}
+          onAddTaskClick={() => setIsModalOpen(true)}
         />
       </div>
+
+      <TaskFormModal 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSubmit={onAddTask}
+      />
     </div>
   );
 };

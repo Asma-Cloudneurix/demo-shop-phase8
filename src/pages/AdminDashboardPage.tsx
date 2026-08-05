@@ -24,8 +24,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-md border border-red-200 text-sm">
-          {error}
+        <div className="p-4 bg-red-50 text-red-700 rounded-md border border-red-200 text-sm flex items-center justify-between">
+          <span>Failed to retrieve dashboard data. {error}</span>
+          <button 
+            onClick={() => window.location.reload()} 
+            className="px-3 py-1 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-medium text-xs transition-colors"
+          >
+            Retry
+          </button>
         </div>
       )}
 

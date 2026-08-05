@@ -19,7 +19,7 @@ interface AuthPageProps {
 export const AuthPage: React.FC<AuthPageProps> = ({ onSubmit, error }) => {
   const [isLogin, setIsLogin] = useState(true);
   
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<AuthFormData>({
+  const { register, handleSubmit, clearErrors, reset, formState: { errors, isSubmitting } } = useForm<AuthFormData>({
     resolver: zodResolver(authSchema),
   });
 
@@ -29,6 +29,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSubmit, error }) => {
     } catch (err: unknown) {
       // Error handled via props by state integrator
     }
+  };
+
+  const handleToggle = () => {
+    setIsLogin(!isLogin);
+    clearErrors();
+    reset(); // Optionally clear the form as well when switching
   };
 
   return (
@@ -83,7 +89,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSubmit, error }) => {
           className="w-full flex justify-center items-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 h-10 transition-colors"
         >
           {isSubmitting ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <>
+              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              Processing...
+            </>
           ) : (
             isLogin ? 'Sign in' : 'Sign up'
           )}
@@ -92,7 +101,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSubmit, error }) => {
 
       <div className="mt-6 text-center">
         <button
-          onClick={() => setIsLogin(!isLogin)}
+          onClick={handleToggle}
           disabled={isSubmitting}
           className="text-sm text-indigo-600 hover:text-indigo-500 disabled:opacity-50 font-medium"
         >

@@ -7,7 +7,25 @@ import { AuthPage, AuthFormData } from './pages/AuthPage';
 import { TaskBoardPage } from './pages/TaskBoardPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { supabase } from './lib/supabase';
-import { Task, TaskStatus, AdminStats, Profile } from './types';
+import { Task, TaskStatus, AdminStats, Profile, UserRole } from './types';
+
+// ProtectedRoute as requested by UI-UX Designer
+const ProtectedRoute: React.FC<{ children: React.ReactNode, allowedRoles: UserRole[] }> = ({ children, allowedRoles }) => {
+  const { user, role, isLoading } = useAuth();
+  
+  if (isLoading) return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  
+  if (!role || !allowedRoles.includes(role)) {
+    // If user tries to access admin route but is not admin, redirect to their dashboard
+    return <Navigate to="/" replace />;
+  }
+  
+  return <>{children}</>;
+};
 
 // Auth Route Wrapper
 const AuthWrapper: React.FC = () => {
@@ -43,7 +61,7 @@ const AuthWrapper: React.FC = () => {
       } else {
         setError('An unexpected error occurred during authentication.');
       }
-      throw err; // Re-throw so the form can finish submitting visually if needed, though react-hook-form handles it.
+      throw err;
     }
   };
 
@@ -89,9 +107,39 @@ const TaskBoardWrapper: React.FC = () => {
     };
     
     fetchTasks();
+
+    // Setup realtime subscription
+    const channel = supabase.channel('schema-db-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tasks',
+          filter: `user_id=eq.${user.id}`
+        },
+        (payload) => {
+          if (!mounted) return;
+          
+          if (payload.eventType === 'INSERT') {
+            setTasks(prev => {
+              if (prev.some(t => t.id === payload.new.id)) return prev;
+              // Sort might be slightly off if inserting immediately without fetching order,
+              // but prepending it usually puts newest first anyway.
+              return [payload.new as Task, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            setTasks(prev => prev.map(t => t.id === payload.new.id ? { ...t, ...payload.new } : t));
+          } else if (payload.eventType === 'DELETE') {
+            setTasks(prev => prev.filter(t => t.id !== payload.old.id));
+          }
+        }
+      )
+      .subscribe();
     
     return () => {
       mounted = false;
+      supabase.removeChannel(channel);
     };
   }, [user]);
 
@@ -113,7 +161,10 @@ const TaskBoardWrapper: React.FC = () => {
         
       if (error) throw error;
       
-      setTasks(prev => [data as Task, ...prev]);
+      setTasks(prev => {
+        if (prev.some(t => t.id === data.id)) return prev;
+        return [data as Task, ...prev];
+      });
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
@@ -123,7 +174,6 @@ const TaskBoardWrapper: React.FC = () => {
   };
 
   const handleUpdateStatus = async (id: string, status: TaskStatus) => {
-    // Optimistic update
     const previousTasks = [...tasks];
     setTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t));
     
@@ -135,7 +185,6 @@ const TaskBoardWrapper: React.FC = () => {
         
       if (error) throw error;
     } catch (err: unknown) {
-      // Revert
       setTasks(previousTasks);
       if (err instanceof Error) {
         setError(err.message);
@@ -145,7 +194,6 @@ const TaskBoardWrapper: React.FC = () => {
   };
 
   const handleDeleteTask = async (id: string) => {
-    // Optimistic update
     const previousTasks = [...tasks];
     setTasks(prev => prev.filter(t => t.id !== id));
     
@@ -157,7 +205,6 @@ const TaskBoardWrapper: React.FC = () => {
         
       if (error) throw error;
     } catch (err: unknown) {
-      // Revert
       setTasks(previousTasks);
       if (err instanceof Error) {
         setError(err.message);
@@ -232,20 +279,12 @@ const AdminDashboardWrapper: React.FC = () => {
 
 // Layout Wrapper
 const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, role, isLoading, signOut } = useAuth();
+  const { user, role, signOut } = useAuth();
   const navigate = useNavigate();
-
-  if (isLoading) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
 
   return (
     <MainLayout
-      userEmail={user.email || ''}
+      userEmail={user?.email || ''}
       userRole={role || 'user'}
       onLogout={signOut}
       onNavigateToAdmin={() => navigate('/admin')}
@@ -256,19 +295,6 @@ const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   );
 };
 
-// Admin Route Guard
-const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { role, isLoading } = useAuth();
-  
-  if (isLoading) return <div className="flex h-screen items-center justify-center">Loading...</div>;
-  
-  if (role !== 'admin') {
-    return <Navigate to="/" replace />;
-  }
-  
-  return <>{children}</>;
-};
-
 // Main App Component
 const App: React.FC = () => {
   return (
@@ -277,16 +303,25 @@ const App: React.FC = () => {
         <Routes>
           <Route path="/login" element={<AuthWrapper />} />
           
-          <Route path="/" element={<AppLayout><TaskBoardWrapper /></AppLayout>} />
+          <Route 
+            path="/" 
+            element={
+              <ProtectedRoute allowedRoles={['user', 'admin']}>
+                <AppLayout>
+                  <TaskBoardWrapper />
+                </AppLayout>
+              </ProtectedRoute>
+            } 
+          />
           
           <Route 
             path="/admin" 
             element={
-              <AppLayout>
-                <AdminRoute>
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AppLayout>
                   <AdminDashboardWrapper />
-                </AdminRoute>
-              </AppLayout>
+                </AppLayout>
+              </ProtectedRoute>
             } 
           />
           

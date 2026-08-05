@@ -27,7 +27,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<UserRole | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchRole = async (userId: string, retries = 3) => {
+  const fetchRole = async (userId: string, retries = 3): Promise<void> => {
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -38,8 +38,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (error) {
         if (retries > 0) {
           // If the profile trigger is still executing, wait and retry
-          setTimeout(() => fetchRole(userId, retries - 1), 500);
-          return;
+          await new Promise(resolve => setTimeout(resolve, 500));
+          return fetchRole(userId, retries - 1);
         }
         console.error('Error fetching role:', error);
         setRole('user'); // Fallback to safe default
@@ -82,11 +82,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
+        setIsLoading(true); // Re-trigger loading state when role needs to be fetched
         await fetchRole(session.user.id);
+        if (mounted) setIsLoading(false);
       } else {
         setRole(null);
+        if (mounted) setIsLoading(false);
       }
-      setIsLoading(false);
     });
 
     return () => {
